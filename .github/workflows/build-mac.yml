@@ -1,35 +1,52 @@
 name: Build macOS App
+
 on: [push, workflow_dispatch]
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: macos-15-intel        # Intel x86_64, НЕ arm64
+
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: '3.11'   # поддерживает macOS 10.9+
 
       - name: Install dependencies
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "12.0"
         run: |
-          pip install flask pillow pyautogui psutil opencv-python pyinstaller
+          python -m pip install --upgrade pip
+          pip install \
+            "numpy==1.26.4" \
+            "pillow==10.4.0" \
+            "opencv-python==4.10.0.84" \
+            flask pyautogui psutil pyinstaller
 
       - name: Build .app
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "12.0"
         run: |
           pyinstaller --windowed --name "Phone Control" \
+            --osx-bundle-identifier com.shelkcode.phonecontrol \
             --hidden-import tkinter --hidden-import _tkinter \
             --collect-all cv2 --collect-all PIL \
             phone_control_mac.py
 
+      - name: Ad-hoc sign + strip quarantine
+        run: |
+          codesign --force --deep --sign - "dist/Phone Control.app"
+          xattr -cr "dist/Phone Control.app"
+
       - name: Zip .app
         run: |
           cd dist
-          zip -r "Phone-Control-mac.zip" "Phone Control.app"
+          ditto -c -k --sequesterRsrc --keepParent "Phone Control.app" "Phone-Control-Intel.zip"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Phone-Control-mac
-          path: dist/Phone-Control-mac.zip
-          retention-days: 7
+          name: Phone-Control-Intel
+          path: dist/Phone-Control-Intel.zip
+          retention-days: 30
